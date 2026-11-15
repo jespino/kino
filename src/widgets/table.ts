@@ -1,7 +1,7 @@
 import { captionAttrs, captionFont, defineWidget, h, midBaseline, type Props, type RenderCtx, type RNode } from '../core/widget.ts';
 import { rect } from '../core/geometry.ts';
 import { withAlpha, fillTint } from '../core/color.ts';
-import { isRef, list, str, type Value } from '../core/values.ts';
+import { isRef, list, num, str, type Value } from '../core/values.ts';
 import { index, spread } from './util.ts';
 
 interface Row {
@@ -15,7 +15,14 @@ function layout(p: Props, rc: RenderCtx) {
   const pad = s * 0.8;
   const cols = list(p.columns).map(str);
   const rows = p.rows as Row[];
-  const colW = cols.map((c, i) => Math.max(rc.measure(c.toUpperCase(), s * 0.7, false, 800, s * 0.084, captionFont(rc)), ...rows.map((r) => rc.measure(str(r.cells[i]), s, p.mono))) + pad * 2);
+  // `widths` (per column) and `width` (whole table) are minimums: they reserve the room the
+  // table will need, so filling it row by row doesn't make it grow; content never overflows
+  const minW = list(p.widths ?? []).map((v) => num(v, 'table widths must be numbers'));
+  const colW = cols.map((c, i) =>
+    Math.max(minW[i] ?? 0, Math.max(rc.measure(c.toUpperCase(), s * 0.7, false, 800, s * 0.084, captionFont(rc)), ...rows.map((r) => rc.measure(str(r.cells[i]), s, p.mono))) + pad * 2),
+  );
+  const extra = num(p.width ?? 0, 'table width must be a number') - colW.reduce((a, b) => a + b, 0);
+  if (extra > 0 && colW.length) colW.forEach((_, i) => (colW[i] += extra / colW.length));
   const xs = colW.map((_, i) => colW.slice(0, i).reduce((a, b) => a + b, 0));
   const rowH = s * 2.1;
   const W = colW.reduce((a, b) => a + b, 0);
@@ -26,9 +33,9 @@ function layout(p: Props, rc: RenderCtx) {
 export const table = defineWidget({
   type: 'table',
   description:
-    'Table. Props: columns, rows ([[...]]), size, mono. Methods: addRow(...), insertRow(i, ...), removeRow(i), setRow(i, [...]), ' +
+    'Table. Props: columns, rows ([[...]]), size, mono, widths (min px per column), width (min total px). Methods: addRow(...), insertRow(i, ...), removeRow(i), setRow(i, [...]), ' +
     'set(r, c, v), highlightRow(i, color), unhighlight(i?), sortBy(col, "desc"?), clear(). Assign t[r][c] = v. Anchors: t[r], t[r][c]',
-  defaults: { columns: [], rows: [], size: 20, mono: false } as Props,
+  defaults: { columns: [], rows: [], size: 20, mono: false, widths: [], width: 0 } as Props,
   init(p, ctx) {
     p.rows = list(p.rows).map((r, i) => ({ id: `${ctx.name}#${i}`, cells: list(r) }));
   },

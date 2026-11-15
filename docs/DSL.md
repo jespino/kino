@@ -564,7 +564,7 @@ A 2D grid (DP tables, boards, images).
 
 ### `table`
 Rows keep identity, so sorting and inserting animate rows moving.
-- Props: `columns`, `rows`, `size`, `mono`.
+- Props: `columns`, `rows`, `size`, `mono`, `widths` (minimum px per column, e.g. `[180, 260, 100]`), `width` (minimum total px; the extra is spread over the columns). Set them when you fill a table with `addRow` so it has its final width from the start instead of growing; wider content still widens a column.
 - Assign: `t[r][c] = v` (c may be a column name), `t[r] = [...]`.
 - Methods: `addRow(...)`, `insertRow(i, ...)`, `removeRow(i)`, `setRow(i, ...)`, `set(r, c, v)`, `highlightRow(i, color?)`, `unhighlight(i?)`, `sortBy(column, "desc"?)`, `clear()`.
 - Anchors: `t[r]`, `t[r][c]`.
