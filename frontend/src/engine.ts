@@ -23,6 +23,57 @@ export function projectVoice(): ProjectVoice {
 
 let statusTimer = 0;
 
+// ---- keeping the playhead on its step across recompiles ---------------------
+
+/** Where the playhead is, by step rather than by absolute time (edits shift every later step). */
+interface Anchor {
+  index: number;
+  name: string;
+  /** ms into the step */
+  offset: number;
+}
+
+/** the anchor of the last placement, and the time it put the playhead at */
+let anchor: Anchor | null = null;
+let anchoredTime = -1;
+
+function anchorOf(movie: Movie, time: number): Anchor | null {
+  const index = currentChapter(movie, time);
+  const c = movie.chapters[index];
+  return c ? { index, name: c.name, offset: Math.max(0, time - c.time) } : null;
+}
+
+/** The time of the anchored spot in a (re)compiled movie: the same step if it's still there, else the same position in the list. */
+function placeAnchor(movie: Movie, a: Anchor): number {
+  const chapters = movie.chapters;
+  if (!chapters.length) return 0;
+  let i = chapters[a.index]?.name === a.name ? a.index : -1;
+  if (i < 0) {
+    // renamed or moved: the nearest step with that name, if any
+    let best = Infinity;
+    chapters.forEach((c, k) => {
+      if (c.name === a.name && Math.abs(k - a.index) < best) {
+        best = Math.abs(k - a.index);
+        i = k;
+      }
+    });
+  }
+  if (i < 0) i = Math.min(a.index, chapters.length - 1);
+  const start = chapters[i].time;
+  const end = chapters[i + 1]?.time ?? movie.duration;
+  return Math.max(0, Math.min(start + a.offset, end, movie.duration));
+}
+
+/** Where the playhead goes in a freshly compiled movie. */
+function keepPosition(prev: Movie | null, next: Movie, time: number): number {
+  // the playhead hasn't moved since the last recompile: keep aiming at the same spot, even if
+  // an intermediate compile (a half-written file, a half-typed edit) couldn't show it
+  if (!(anchor && time === anchoredTime)) anchor = prev ? anchorOf(prev, time) : null;
+  const t = anchor ? placeAnchor(next, anchor) : Math.min(time, next.duration);
+  anchoredTime = t;
+  return t;
+}
+
 /** Compile the current source; on errors the last good movie keeps playing. */
 export function rebuild() {
   const { source, theme } = st();
@@ -38,7 +89,7 @@ export function rebuild() {
   preloadImages(source).then((arrived) => arrived && rebuild());
   try {
     const movie = compile(source, { theme: theme || undefined, voice: projectVoice(), widgets: customWidgets, narration: narration.lookup, emoji: studioEmoji, images: studioImages });
-    useStore.setState((s) => ({ movie, error: null, time: Math.min(s.time, movie.duration) }));
+    useStore.setState((s) => ({ movie, error: null, time: keepPosition(s.movie, movie, s.time) }));
     if (st().playing) resync();
   } catch (e) {
     if (!(e instanceof KinoError)) console.error(e);
@@ -162,6 +213,7 @@ function tick() {
 
 export function seek(t: number) {
   const movie = st().movie;
+  anchor = null; // the user picked a spot: anchor the next recompile there
   useStore.setState({ time: Math.max(0, Math.min(t, movie?.duration ?? 0)) });
   if (st().playing) resync();
 }
