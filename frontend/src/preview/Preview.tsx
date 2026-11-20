@@ -47,7 +47,7 @@ export function Preview() {
       </div>
       {error && <ErrorBanner hasMovie={!!movie} />}
       <div className="preview-stage">
-        <div className="stage" ref={stage} onClick={() => play()} />
+        <div className="stage" ref={stage} onClick={() => playing && play(false)} />
         {!movie && !error && <div className="preview-empty muted">Compiling…</div>}
       </div>
       <div className={`subtitle ${clip && !clip.ready ? 'estimated' : ''}`}>{clip ? spokenText(clip.request.text) : ''}</div>

@@ -165,14 +165,19 @@ export function replaceSource(text: string) {
 let baseTime = 0;
 let baseCtx = 0;
 
+/** bumped by every play/stop, so a stop while narration is still being prepared cancels that play */
+let playRequest = 0;
+
 export async function play(on = !st().playing) {
   const s = st();
   if (!on) {
+    playRequest++;
     narration.stop();
     useStore.setState({ playing: false });
     return;
   }
   if (!s.movie || s.preparing) return;
+  const request = ++playRequest;
   narration.audio().resume(); // inside the user gesture
   useStore.setState({ preparing: true });
   try {
@@ -181,7 +186,7 @@ export async function play(on = !st().playing) {
     useStore.setState({ preparing: false });
   }
   const movie = st().movie;
-  if (!movie) return;
+  if (!movie || request !== playRequest) return;
   if (st().time >= movie.duration) useStore.setState({ time: 0 });
   useStore.setState({ playing: true });
   resync();
@@ -226,10 +231,11 @@ export function currentChapter(movie: Movie, time: number): number {
   return idx;
 }
 
-/** previous/next step ("previous" goes to the start of the current step if we're past it) */
+/** previous/next step ("previous" goes to the start of the current step if we're past it); stops playback */
 export function jump(dir: 1 | -1) {
   const { movie, time } = st();
   if (!movie) return;
+  play(false);
   const idx = currentChapter(movie, time);
   const chapters = movie.chapters;
   const target = dir < 0 ? (time - chapters[idx].time > 300 ? idx : idx - 1) : idx + 1;
