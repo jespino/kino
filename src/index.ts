@@ -1,11 +1,11 @@
-export { compile, Movie, type VideoConfig, type Chapter, type CompileOptions, type NarrationClip, type Beat, type Page } from './core/movie.ts';
+export { compile, themeTokens, Movie, type VideoConfig, type Chapter, type CompileOptions, type NarrationClip, type Beat, type Page } from './core/movie.ts';
 export { baseVoice, collectNarration, estimateDuration, spokenText, DEFAULT_TTS_MODEL, DEFAULT_VOICE, TTS_PROVIDERS, type NarrationRequest, type NarrationAudio, type NarrationLookup, type ProjectVoice, type Voice } from './core/narration.ts';
 export { type Timeline, type TimelineStep, type TimelineTransition, type TimelineElement, type ElementSpan, type ElementMark } from './core/timeline.ts';
 export { parse } from './dsl/parser.ts';
 export { KinoError } from './dsl/ast.ts';
 export { defineWidget, h, centeredText, midBaseline, glowRect, captionAttrs, captionFont, codeFont, type WidgetDef, type RNode, type RenderCtx, type WidgetCtx, type Props } from './core/widget.ts';
 export { builtinWidgets } from './widgets/index.ts';
-export { themes, type Theme } from './core/theme.ts';
+export { findTheme, themeNames, themes, type Theme, type ThemeTokens } from './core/theme.ts';
 export { easings } from './core/easing.ts';
 export { frameToSVG } from './core/svg.ts';
 export { contactSheetSvg, sheetLayout, type SheetLayout } from './core/sheet.ts';

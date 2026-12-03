@@ -74,6 +74,12 @@ export interface TemplatesView {
   templates: { name: string; path: string; folder: boolean; source: string }[];
 }
 
+/** The user themes: a folder each in <config dir>/kino/themes. */
+export interface ThemesView {
+  dir: string;
+  themes: { name: string; path: string; source: string }[];
+}
+
 /** What the studio reports after compiling; written to .kino/status.json for agents. */
 export interface Status {
   ok: boolean;
@@ -88,6 +94,7 @@ export const api = {
   /** template: the name of a custom template to start from instead of source */
   newProject: (dir: string, name: string, source: string, template = '') => call<Project>('NewProject', dir, name, source, template),
   templates: () => call<TemplatesView>('Templates'),
+  themes: () => call<ThemesView>('Themes'),
   reportStatus: (source: string, status: Status) => call<void>('ReportStatus', source, status),
   /** false when the shell can't open native windows (a browser: use window.open) */
   openSpeakerWindow: () => call<boolean>('OpenSpeakerWindow'),

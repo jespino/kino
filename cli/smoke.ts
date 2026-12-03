@@ -2,7 +2,7 @@
 // plus a few targeted checks of DSL behaviour.
 import { readdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { collectNarration, compile, contactSheetSvg, DEFAULT_TTS_MODEL, extractImages, imageAsset, imageSize, KinoError, sheetLayout, themes } from '../src/index.ts';
+import { collectNarration, compile, contactSheetSvg, DEFAULT_TTS_MODEL, extractImages, imageAsset, imageSize, KinoError, sheetLayout, themes, themeTokens } from '../src/index.ts';
 import { gauge } from '../examples/widgets/gauge.ts';
 import { twemoji } from '../src/node/emoji.ts';
 import { Resvg } from '@resvg/resvg-js';
@@ -187,6 +187,31 @@ test('moveFrom(other, n) moves only the first n items, which keep their identity
   assert.deepEqual(texts.sort(), ['1', '2', '3', '4']); // nothing duplicated or lost
   const ys = Object.fromEntries([...svg.matchAll(/<text x="[\d.]+" y="([\d.]+)"[^>]*font-weight="700"[^>]*>(\d)</g)].map((x) => [x[2], +x[1]]));
   assert.ok(ys['1'] > 150 && ys['3'] > 150 && ys['4'] < 150, JSON.stringify(ys));
+});
+
+test('user themes: a theme script\'s tokens over its base, by name, as an override or a base', () => {
+  const victoria = themeTokens('// a slide template\nvideo {\n  theme: {\n    base: light,\n    footerLeft: "VictoriaMetrics",\n    footerRight: "victoriametrics.com",\n    bg: "#ffffff",\n    codeKeyword: "#8a1a9c"\n  }\n}\n');
+  assert.equal(victoria.base, 'light');
+  assert.equal(victoria.footerLeft, 'VictoriaMetrics');
+  const user = { victoria, mine: themeTokens('video { theme: { base: victoria, accent: "#123456" } }'), copy: themeTokens('video { theme: dark }') };
+  assert.deepEqual(user.copy, { base: 'dark' });
+  // by name in the script, with its base's tokens underneath
+  const v = compile('video { theme: victoria }\nframe {}', { themes: user }).video.theme;
+  assert.equal(v.footerRight, 'victoriametrics.com');
+  assert.equal(v.codeKeyword, '#8a1a9c');
+  // a user theme on a user theme, and the script's own overrides on top
+  const m = compile('video { theme: { base: mine, footerCenter: "KubeCon" } }\nframe {}', { themes: user }).video.theme;
+  assert.equal(m.accent, '#123456');
+  assert.equal(m.footerLeft, 'VictoriaMetrics');
+  assert.equal(m.footerCenter, 'KubeCon');
+  // as the studio's / --theme override
+  assert.equal(compile('video { theme: neon }\nframe {}', { theme: 'victoria', themes: user }).video.theme.bg, '#ffffff');
+  assert.equal(compile('video { theme: copy }\nframe {}', { themes: user }).video.theme.bg, themes.dark.bg);
+  // built-ins win a name clash; cycles fall back to the default
+  assert.equal(compile('video { theme: light }\nframe {}', { themes: { light: { bg: '#000' } } }).video.theme.bg, themes.light.bg);
+  assert.equal(compile('video { theme: a }\nframe {}', { themes: { a: { base: 'b', fg: '#a' }, b: { base: 'a' } } }).video.theme.bg, themes.neon.bg);
+  assert.throws(() => compile('video { theme: nope }\nframe {}', { themes: user }), /unknown theme 'nope' \(.*victoria, copy, mine|unknown theme 'nope' \(.*copy, mine, victoria/);
+  assert.throws(() => themeTokens('frame {}'), /needs a `video \{ theme/);
 });
 
 test('compile theme option overrides the script and rejects unknown names', () => {

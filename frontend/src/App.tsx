@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { onWorkspace, ProjectPicker, revealLine, SourceButton, StudioLayout, TerminalPanel, Toaster, toggleSource, useSourceOpen } from '@jespino/agentstudio';
-import { themes } from '../kino.ts';
+import { themeNames } from '../kino.ts';
 import { loadFonts } from '../fonts.ts';
 import { api, errorText, type Project } from './api.ts';
-import { exportFrame, exportPage, exportSlides, exportVideo, jump, play, rebuild, replaceSource } from './engine.ts';
+import { exportFrame, exportPage, exportSlides, exportVideo, jump, loadUserThemes, play, rebuild, replaceSource } from './engine.ts';
 import { Preview } from './preview/Preview.tsx';
 import { openSpeakerView, present, Slides } from './preview/Slides.tsx';
 import { ProjectMenu } from './project/ProjectMenu.tsx';
@@ -31,8 +31,9 @@ export function App() {
       onSource: replaceSource,
       current: () => ({ path: st().project?.path, source: st().source }),
     });
-    // the global settings pick the default narration provider: load them before compiling
-    Promise.all([api.currentProject(), api.settings().catch(() => null)]).then(
+    // the global settings pick the default narration provider, and the script may use a
+    // user theme: load them before compiling
+    Promise.all([api.currentProject(), api.settings().catch(() => null), loadUserThemes()]).then(
       ([p, settings]) => {
         useStore.setState({ settings });
         st().setProject(p);
@@ -83,6 +84,9 @@ function Toolbar() {
   const hasMovie = useStore((s) => !!s.movie);
   const error = useStore((s) => s.error);
   const theme = useStore((s) => s.theme);
+  const userThemes = useStore((s) => s.userThemes);
+  // pick up themes added to (or edited in) the themes folder since the last look
+  const refreshThemes = () => loadUserThemes().then((changed) => changed && rebuild());
   return (
     <header className="toolbar">
       <span className="brand">kino</span>
@@ -98,14 +102,15 @@ function Toolbar() {
           )}
           <select
             value={theme}
-            title="Theme (overrides the script's video { theme })"
+            title="Theme (overrides the script's video { theme }). Your own themes: a folder each in ~/.config/kino/themes"
+            onMouseDown={refreshThemes}
             onChange={(e) => {
               useStore.getState().setTheme(e.target.value);
               rebuild();
             }}
           >
             <option value="">Theme: from script</option>
-            {Object.keys(themes).map((t) => (
+            {themeNames(userThemes).map((t) => (
               <option key={t} value={t}>
                 Theme: {t}
               </option>

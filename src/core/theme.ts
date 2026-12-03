@@ -549,6 +549,23 @@ export const themes: Record<string, Theme> = {
 
 export const DEFAULT_THEME = 'neon';
 
+/**
+ * A user theme (a folder in <config dir>/kino/themes): token overrides on
+ * top of `base`, a built-in theme or another user theme (default neon).
+ */
+export type ThemeTokens = Record<string, string>;
+
+/** The theme called `name`: a built-in one, or a user theme laid over its base. Built-ins win a name clash. */
+export function findTheme(name: string, user: Record<string, ThemeTokens> = {}, seen: string[] = []): Theme | undefined {
+  if (themes[name]) return themes[name];
+  const tokens = user[name];
+  if (!tokens || seen.includes(name)) return undefined;
+  return { ...(findTheme(tokens.base || DEFAULT_THEME, user, [...seen, name]) ?? themes[DEFAULT_THEME]), ...tokens };
+}
+
+/** Every theme name: the built-ins, then the user themes. */
+export const themeNames = (user: Record<string, ThemeTokens> = {}) => [...Object.keys(themes), ...Object.keys(user).filter((n) => !themes[n]).sort()];
+
 /** Resolve a color: theme token names (accent, good, ...) or any CSS color. */
 export function resolveColor(theme: Theme, v: unknown, fallback: string): string {
   if (typeof v === 'object' && v !== null && 'text' in v) v = (v as { text: string }).text;

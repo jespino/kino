@@ -89,6 +89,43 @@ outlines, with fibres when `paperGrain` is set, and shadows this dark).
 **Drafting grid:** `grid`/`gridMajor`/`gridColor`/`gridOpacity` (cell size in
 px, a stronger line every N cells; blueprint's is `24`, `5`).
 
+## Your own themes
+
+A theme you use in many scripts (a company template, a conference look) can
+live in its own folder instead of being pasted into every script:
+
+```
+~/.config/kino/themes/<name>/theme.kino
+```
+
+(the config folder is `~/Library/Application Support` on macOS and
+`%APPDATA%` on Windows). The folder's name is the theme's name, and
+`theme.kino` holds a `video { theme: { ... } }` block, written as in a script:
+
+```kino
+video {
+  theme: {
+    base: light,
+    accent: "#c0392b",
+    footerLeft: "ACME"
+  }
+}
+```
+
+A folder without a `theme.kino` uses its only `.kino` file, so a theme kept in
+its own repository can be cloned straight in:
+
+```sh
+git clone <url>/kino-victoria-theme ~/.config/kino/themes/victoria
+```
+
+Then use it like a built-in one: `video { theme: victoria }`, as the `base` of
+a tweak (`video { theme: { base: victoria, footerCenter: "KubeCon" } }`), as
+the base of another user theme, with `--theme victoria` in the CLI, or from
+the studio's theme selector (it rereads the folder each time you open it).
+Built-in names win a clash. An exported HTML page carries the user themes its
+script uses, so it plays anywhere.
+
 ## How the paper look works
 
 The paper look costs no SVG filters: when the SVG is written,

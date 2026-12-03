@@ -101,6 +101,7 @@ func newTestApp(t *testing.T) (*App, *events, string) {
 	recentFile = func() string { return filepath.Join(root, "config", "recent.json") }
 	configFile = func() string { return filepath.Join(root, "config", "config.json") }
 	templatesDir = func() string { return filepath.Join(root, "templates") }
+	themesDir = func() string { return filepath.Join(root, "config", "themes") }
 	for _, env := range []string{"KINO_CACHE", "KINO_TTS_URL", "ELEVENLABS_API_KEY", "ELEVENLABS_BASE_URL", "OPENAI_API_KEY", "OPENAI_BASE_URL"} {
 		t.Setenv(env, "")
 	}
@@ -304,5 +305,32 @@ func TestImageStaysInsideProject(t *testing.T) {
 	a.StudioHTTP().ServeHTTP(w, httptest.NewRequest("POST", "/__studio/save?name=a.svg", strings.NewReader("<svg/>")))
 	if w.Code != http.StatusNotImplemented {
 		t.Fatalf("save: %d", w.Code)
+	}
+}
+
+func TestThemes(t *testing.T) {
+	a, _, _ := newTestApp(t)
+	if v := a.Themes(); len(v.Themes) != 0 {
+		t.Fatalf("themes before any: %+v", v)
+	}
+	dir := themesDir()
+	write := func(rel, src string) {
+		p := filepath.Join(dir, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(src), 0o644)
+	}
+	write("victoria/victoria.kino", "video { theme: { base: light } }")
+	write("victoria/README.md", "")
+	write("brand/theme.kino", "video { theme: dark }")
+	write("brand/example.kino", "frame {}")
+	write("two/a.kino", "")
+	write("two/b.kino", "")
+	write("empty/README.md", "")
+	write(".hidden/theme.kino", "")
+	write("loose.kino", "")
+	v := a.Themes()
+	if len(v.Themes) != 2 || v.Themes[0].Name != "brand" || v.Themes[0].Source != "video { theme: dark }" ||
+		v.Themes[1].Name != "victoria" || v.Themes[1].Path != filepath.Join(dir, "victoria", "victoria.kino") {
+		t.Fatalf("themes: %+v", v)
 	}
 }

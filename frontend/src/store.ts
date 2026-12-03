@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Movie } from '../kino.ts';
+import type { Movie, ThemeTokens } from '../kino.ts';
 import type { Project, SettingsView } from './api.ts';
 
 export interface CompileError {
@@ -50,6 +50,8 @@ interface State {
   /** '' = the script's own theme */
   theme: string;
   setTheme: (t: string) => void;
+  /** the user themes (<config dir>/kino/themes) by name */
+  userThemes: Record<string, ThemeTokens>;
 
   time: number;
   playing: boolean;
@@ -110,6 +112,7 @@ export const useStore = create<State>((set, get) => ({
     prefs.set('theme', theme);
     set({ theme });
   },
+  userThemes: {},
 
   time: 0,
   playing: false,

@@ -7,7 +7,7 @@ import { BUILTIN_EFFECTS, defineEffects, type Effects } from './effects.ts';
 import { padView, Renderer, type Frame, type Padding } from './render.ts';
 import { emptyState, SceneBuilder, type SceneState } from './scene.ts';
 import { frameToSVG } from './svg.ts';
-import { DEFAULT_THEME, themes, type Theme } from './theme.ts';
+import { DEFAULT_THEME, findTheme, themeNames, themes, type Theme, type ThemeTokens } from './theme.ts';
 import { evaluate, isCall, isObj, isPoint, isRef, num, str, type Value } from './values.ts';
 import type { WidgetDef } from './widget.ts';
 import type { EmojiProvider } from './emoji.ts';
@@ -114,8 +114,10 @@ export interface CompileOptions {
   emoji?: EmojiProvider;
   /** pictures for the image widget, preloaded by the host; missing ones render as placeholders */
   images?: ImageProvider;
-  /** theme name that replaces the script's `video { theme }` (neon, dark, light, sketch) */
+  /** theme name that replaces the script's `video { theme }` (neon, dark, light, sketch, or a user theme) */
   theme?: string;
+  /** user themes by name (see themeTokens), usable like the built-in ones */
+  themes?: Record<string, ThemeTokens>;
   /** the project's voice settings (its kino.json) and Kino's default provider */
   voice?: ProjectVoice;
 }
@@ -253,7 +255,7 @@ export function compile(src: string, opts: CompileOptions = {}): Movie {
   const registry = new WidgetRegistry();
   opts.widgets?.forEach((w) => registry.register(w));
 
-  const video = videoConfig(program.items.filter((i): i is Extract<Item, { t: 'video' }> => i.t === 'video'), opts.theme);
+  const video = videoConfig(program.items.filter((i): i is Extract<Item, { t: 'video' }> => i.t === 'video'), opts.theme, opts.themes);
   const effects = defineEffects(program.items.filter((i): i is Extract<Item, { t: 'effect' }> => i.t === 'effect'));
   const actions = Object.keys(effects.actions);
   const builder = new SceneBuilder(registry, actions);
@@ -406,11 +408,12 @@ export function compile(src: string, opts: CompileOptions = {}): Movie {
   return new Movie(video, segments, chapters, t, narration, beats, rec.finish(t), effects);
 }
 
-function videoConfig(items: Extract<Item, { t: 'video' }>[], themeOverride?: string): VideoConfig {
+function videoConfig(items: Extract<Item, { t: 'video' }>[], themeOverride?: string, userThemes: Record<string, ThemeTokens> = {}): VideoConfig {
   const props: Record<string, Value> = {};
   for (const it of items) for (const [k, v] of it.props) props[k] = evalWith(v, it.pos);
+  const unknown = (name: string): never => fail(`unknown theme '${name}' (${themeNames(userThemes).join(', ')})`);
   if (themeOverride) {
-    if (!themes[themeOverride]) fail(`unknown theme '${themeOverride}' (${Object.keys(themes).join(', ')})`);
+    if (!findTheme(themeOverride, userThemes)) unknown(themeOverride);
     // keep the script's token overrides, on top of the chosen base theme
     props.theme = isObj(props.theme) ? { ...props.theme, base: themeOverride } : themeOverride;
     // a background picked for another theme rarely fits
@@ -419,9 +422,9 @@ function videoConfig(items: Extract<Item, { t: 'video' }>[], themeOverride?: str
   let theme = themes[DEFAULT_THEME];
   const th = props.theme;
   if (typeof th === 'string' || isRef(th)) {
-    theme = themes[str(th)] ?? fail(`unknown theme '${str(th)}' (${Object.keys(themes).join(', ')})`);
+    theme = findTheme(str(th), userThemes) ?? unknown(str(th));
   } else if (isObj(th)) {
-    theme = { ...(themes[str(th.base ?? DEFAULT_THEME)] ?? themes[DEFAULT_THEME]), ...Object.fromEntries(Object.entries(th).map(([k, v]) => [k, str(v)])) };
+    theme = { ...(findTheme(str(th.base ?? DEFAULT_THEME), userThemes) ?? themes[DEFAULT_THEME]), ...Object.fromEntries(Object.entries(th).map(([k, v]) => [k, str(v)])) };
   }
   let width = 1280, height = 720;
   if (isPoint(props.size)) [width, height] = props.size.$pt;
@@ -439,6 +442,19 @@ function videoConfig(items: Extract<Item, { t: 'video' }>[], themeOverride?: str
     easing: props.easing === undefined ? 'ease-in-out' : str(props.easing),
     padding: props.padding === undefined ? themePadding(theme, width, height) : padding(props.padding, width, height),
   };
+}
+
+/**
+ * The tokens a theme script defines: a user theme is a script whose
+ * `video { theme: { base: light, accent: "#f60", ... } }` names its base and
+ * overrides (`theme: name` alone is a copy of that theme).
+ */
+export function themeTokens(src: string): ThemeTokens {
+  let th: Value | undefined;
+  for (const it of parse(src).items) if (it.t === 'video') for (const [k, v] of it.props) if (k === 'theme') th = evalWith(v, it.pos);
+  if (typeof th === 'string' || isRef(th)) return { base: str(th) };
+  if (isObj(th)) return Object.fromEntries(Object.entries(th).map(([k, v]) => [k, str(v)]));
+  return fail('a theme needs a `video { theme: { ... } }` block');
 }
 
 /** The theme's `padding` token: fractions of the frame, CSS-like. */

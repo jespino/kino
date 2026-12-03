@@ -3,7 +3,7 @@
 // slides, like the studio's Present mode: each click or space plays one
 // transition and then waits. Bundled into a single IIFE by the
 // `virtual:kino-player` Vite plugin (vite.config.ts).
-import { compile, type ImageAsset, type Movie, type NarrationAudio, type ProjectVoice } from '../../src/index.ts';
+import { compile, type ImageAsset, type ThemeTokens, type Movie, type NarrationAudio, type ProjectVoice } from '../../src/index.ts';
 import { customWidgets } from '../widgets.ts';
 import { Deck, SpeakerView } from '../present.ts';
 
@@ -12,6 +12,8 @@ export interface PlayerData {
   title: string;
   source: string;
   theme?: string;
+  /** the user themes the studio had, so the script's `theme: <name>` resolves */
+  themes?: Record<string, ThemeTokens>;
   voice?: ProjectVoice;
   /** narration clip durations by request id, so timings match the studio */
   narration: Record<string, number>;
@@ -49,6 +51,7 @@ function start() {
   try {
     movie = compile(data.source, {
       theme: data.theme,
+      themes: data.themes,
       voice: data.voice,
       widgets: customWidgets,
       narration: (r): NarrationAudio | undefined => (r.id in data.narration ? { duration: data.narration[r.id] } : undefined),

@@ -1,6 +1,6 @@
 // Compiling, saving and playing the open script. React components read the
 // results from the store; everything here runs outside React.
-import { collectNarration, compile, extractEmojis, extractImages, KinoError, type ImageAsset, type Movie, type NarrationRequest, type ProjectVoice } from '../kino.ts';
+import { collectNarration, compile, extractEmojis, extractImages, findTheme, KinoError, themeTokens, type ImageAsset, type ThemeTokens, type Movie, type NarrationRequest, type ProjectVoice } from '../kino.ts';
 import { createSourceSaver, saveFile, toast } from '@jespino/agentstudio';
 import { exportHtml, exportMp4, exportPdf, exportSheet } from '../export.ts';
 import { customWidgets } from '../widgets.ts';
@@ -19,6 +19,61 @@ const st = useStore.getState;
 export function projectVoice(): ProjectVoice {
   const tts = st().project?.settings?.tts ?? {};
   return { settings: { ...tts.voice, provider: tts.provider }, defaultProvider: st().settings?.settings.tts.provider };
+}
+
+/**
+ * The theme the selector picks over the script's ('' = the script's own);
+ * a user theme that went away falls back to the script's.
+ */
+function themeOptions() {
+  const { theme, userThemes } = st();
+  return { theme: theme && findTheme(theme, userThemes) ? theme : undefined, themes: userThemes };
+}
+
+/**
+ * The user themes an exported page needs: the selected one, those the script
+ * names, and their bases (the rest stay out of a file meant to be shared).
+ */
+function usedThemes(source: string, theme: string | undefined, all: Record<string, ThemeTokens>): Record<string, ThemeTokens> {
+  const out: Record<string, ThemeTokens> = {};
+  const add = (name: string | undefined) => {
+    if (!name || out[name] || !all[name]) return;
+    out[name] = all[name];
+    add(all[name].base);
+  };
+  add(theme);
+  for (const name of Object.keys(all)) if (new RegExp(`(^|[^\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w-])`).test(source)) add(name);
+  return out;
+}
+
+let themesSeen = '';
+
+/**
+ * (Re)read the user themes (<config dir>/kino/themes); true when they changed.
+ * A theme that doesn't parse is reported once and left out.
+ */
+export async function loadUserThemes(): Promise<boolean> {
+  let view;
+  try {
+    view = await api.themes();
+  } catch {
+    return false;
+  }
+  const userThemes: Record<string, ThemeTokens> = {};
+  const broken: string[] = [];
+  for (const t of view.themes) {
+    try {
+      userThemes[t.name] = themeTokens(t.source);
+    } catch (e) {
+      broken.push(`${t.name} (${t.path}): ${errorText(e)}`);
+    }
+  }
+  const seen = JSON.stringify([userThemes, broken]);
+  if (seen === themesSeen) return false;
+  themesSeen = seen;
+  for (const b of broken) toast(`Theme ${b}`);
+  useStore.setState({ userThemes });
+  return true;
 }
 
 let statusTimer = 0;
@@ -76,7 +131,7 @@ function keepPosition(prev: Movie | null, next: Movie, time: number): number {
 
 /** Compile the current source; on errors the last good movie keeps playing. */
 export function rebuild() {
-  const { source, theme } = st();
+  const { source } = st();
   let reqs: NarrationRequest[] = [];
   try {
     reqs = collectNarration(source, projectVoice());
@@ -88,7 +143,7 @@ export function rebuild() {
   preloadEmoji(source).then((arrived) => arrived && rebuild());
   preloadImages(source).then((arrived) => arrived && rebuild());
   try {
-    const movie = compile(source, { theme: theme || undefined, voice: projectVoice(), widgets: customWidgets, narration: narration.lookup, emoji: studioEmoji, images: studioImages });
+    const movie = compile(source, { ...themeOptions(), voice: projectVoice(), widgets: customWidgets, narration: narration.lookup, emoji: studioEmoji, images: studioImages });
     useStore.setState((s) => ({ movie, error: null, time: keepPosition(s.movie, movie, s.time) }));
     if (st().playing) resync();
   } catch (e) {
@@ -270,8 +325,7 @@ async function prepareAudio(): Promise<boolean> {
 
 /** The movie with pictures embedded as data: URIs (the preview uses blob: URLs, which exported files can't load). */
 function selfContained(): Movie {
-  const { source, theme } = st();
-  return compile(source, { theme: theme || undefined, voice: projectVoice(), widgets: customWidgets, narration: narration.lookup, emoji: studioEmoji, images: inlineImages });
+  return compile(st().source, { ...themeOptions(), voice: projectVoice(), widgets: customWidgets, narration: narration.lookup, emoji: studioEmoji, images: inlineImages });
 }
 
 
@@ -330,7 +384,7 @@ export async function exportPage() {
   play(false);
   try {
     st().setProgress('Saving…');
-    const { source, theme } = st();
+    const { source } = st();
     const emoji: Record<string, string> = {};
     for (const e of extractEmojis(source)) {
       const svg = studioEmoji(e);
@@ -342,7 +396,7 @@ export async function exportPage() {
       if (img) images[src] = img;
     }
     const durations = Object.fromEntries(movie.narration.filter((c) => c.ready).map((c) => [c.request.id, c.duration]));
-    const blob = await exportHtml(selfContained(), { title: st().project?.name || baseName(), source, theme: theme || undefined, voice: projectVoice(), narration: durations, emoji, images });
+    const blob = await exportHtml(selfContained(), { title: st().project?.name || baseName(), source, theme: themeOptions().theme, themes: usedThemes(source, themeOptions().theme, st().userThemes), voice: projectVoice(), narration: durations, emoji, images });
     const saved = await saveFile(blob, `${baseName()}.html`);
     st().setProgress(null);
     if (saved) toast('HTML exported.');

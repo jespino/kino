@@ -15,15 +15,18 @@ import { Resvg } from '@resvg/resvg-js';
 import { collectNarration, compile, KinoError, type Movie, type NarrationRequest, type ProjectVoice, type WidgetDef } from '../src/index.ts';
 import { twemoji } from '../src/node/emoji.ts';
 import { loadImages } from '../src/node/images.ts';
-import type { ImageAsset } from '../src/index.ts';
+import type { ImageAsset, ThemeTokens } from '../src/index.ts';
 import { cachedClip, ensureAll, type CachedClip, type TtsConfig } from '../src/node/tts.ts';
 import { projectVoice } from '../src/node/settings.ts';
+import { loadUserThemes } from '../src/node/themes.ts';
 import { buildPdf } from '../src/pdf.ts';
 
 interface Job {
   source: string;
   widgets?: string;
   theme?: string;
+  /** the user themes (<config dir>/kino/themes), read once by the main thread */
+  themes: Record<string, ThemeTokens>;
   /** preloaded pictures by src (workers can't share the main thread's) */
   images: Record<string, ImageAsset>;
   width: number;
@@ -54,6 +57,7 @@ if (!isMainThread) {
   const job = workerData as Job;
   const movie = compile(job.source, {
     theme: job.theme,
+    themes: job.themes,
     images: (src) => job.images[src],
     widgets: await loadWidgets(job.widgets),
     emoji: twemoji,
@@ -91,6 +95,7 @@ async function main() {
   const source = readFileSync(input, 'utf8');
   const widgets = opt('--widgets');
   const theme = opt('--theme');
+  const themes = loadUserThemes();
   const { assets: images, missing: missingImages } = await loadImages(source, dirname(resolve(input)));
   for (const m of missingImages) console.error(`image "${m.src}": ${m.reason} (drawn as a placeholder)`);
   const pdf = extname(opt('-o') ?? '') === '.pdf';
@@ -126,7 +131,7 @@ async function main() {
 
   let movie: Movie;
   try {
-    movie = compile(source, { theme, voice, images: (src) => images[src], widgets: await loadWidgets(widgets), emoji: twemoji, narration: (r) => clips.get(r.id) && { duration: clips.get(r.id)!.duration, url: clips.get(r.id)!.file } });
+    movie = compile(source, { theme, themes, voice, images: (src) => images[src], widgets: await loadWidgets(widgets), emoji: twemoji, narration: (r) => clips.get(r.id) && { duration: clips.get(r.id)!.duration, url: clips.get(r.id)!.file } });
   } catch (e) {
     if (e instanceof KinoError) {
       console.error(`${input}:${e.message}`);
@@ -212,7 +217,7 @@ async function main() {
     };
     let flushing = Promise.resolve();
     for (let i = 0; i < jobs; i++) {
-      const w = new Worker(new URL(import.meta.url), { workerData: { source, widgets, theme, images, width: W, durations, voice } satisfies Job });
+      const w = new Worker(new URL(import.meta.url), { workerData: { source, widgets, theme, themes, images, width: W, durations, voice } satisfies Job });
       workers.push(w);
       w.on('error', fail);
       w.on('message', (msg: { ready?: boolean; frame?: number; buf?: ArrayBuffer }) => {

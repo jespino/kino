@@ -262,6 +262,8 @@ Pick one with `video { theme: sketch }` in the file or the theme menu in the
 studio. You can also change single colors and fonts, or add your own footer
 and side bars for a company template:
 `video { theme: { base: light, accent: "#c0392b", footerLeft: "ACME" } }`.
+Themes you reuse can live in `~/.config/kino/themes/<name>/theme.kino` and
+are then picked by name like the built-in ones.
 [docs/THEMES.md](docs/THEMES.md) has all the details.
 
 ## Examples

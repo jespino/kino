@@ -94,6 +94,19 @@ code {
   letter-spacing: 0.02em;
   color: var(--accent);
 }
+/* the theme selector: a native <select> sizes itself unlike a button (taller in
+   WebKitGTK), so draw it like one, with the buttons' exact height and a chevron */
+.toolbar select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: calc(1.4em + 8px);
+  line-height: 1.4;
+  padding: 3px 26px 3px 10px;
+  background: var(--panel-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b919b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 9px center;
+}
+.toolbar select:hover {
+  border-color: var(--accent);
+}
 /* Present | Window: one control with two halves */
 .split {
   display: inline-flex;
