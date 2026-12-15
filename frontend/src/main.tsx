@@ -5,6 +5,7 @@ import '@jespino/agentstudio/styles.css';
 import { backend } from './api.ts';
 import { App } from './App.tsx';
 import { create } from './project/actions.ts';
+import { headlessExport } from './headless.ts';
 import { speakerWindow } from './speaker.ts';
 import { useStore } from './store.ts';
 import './styles.css';
@@ -22,8 +23,9 @@ configureStudio({
   currentDir: () => useStore.getState().project?.dir,
 });
 
-// the speaker view is the same page in its own window (#speaker)
+// the speaker view is the same page in its own window (#speaker); `kino export` runs it hidden (#export)
 if (location.hash === '#speaker') speakerWindow(document.getElementById('root')!);
+else if (location.hash === '#export') headlessExport();
 else
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

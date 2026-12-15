@@ -5,12 +5,16 @@
 //
 //	kino [project.kino | project folder]     desktop app
 //	kino serve [-addr host:port] [project]   the same UI in a browser (development, tests)
+//	kino export [flags] <project>             export to PDF, HTML, MP4, SVG or PNG (see export.go)
 package main
 
 import (
 	"embed"
+	"fmt"
 	"io/fs"
 	"log"
+	"os"
+	"strings"
 
 	"github.com/jespino/agentstudio/desktop"
 	"github.com/jespino/kino/internal/agentctx"
@@ -29,12 +33,44 @@ var dslDoc []byte
 //go:embed .claude/skills/kino/SKILL.md
 var skillDoc []byte
 
+const usage = `Kino Studio: technical slides written as text, where every change animates.
+
+Usage:
+  kino [deck.kino | project folder]       open the studio (with that deck)
+  kino serve [-addr host:port] [project]  the studio in a browser
+  kino export [flags] <deck>              export to PDF, HTML, MP4, SVG or PNG
+  kino help [export]                      this help, or the export flags
+
+Run "kino serve -h" or "kino export --help" for their flags.
+`
+
 func main() {
 	dist, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {
 		log.Fatal(err)
 	}
-	svc := app.New(nil, agentctx.Docs{DSL: dslDoc, Skill: skillDoc})
+	docs := agentctx.Docs{DSL: dslDoc, Skill: skillDoc}
+	if len(os.Args) > 1 {
+		switch arg := os.Args[1]; {
+		case arg == "-h" || arg == "--help" || arg == "-help":
+			fmt.Print(usage)
+			return
+		case arg == "help":
+			if len(os.Args) > 2 && os.Args[2] == "export" {
+				fmt.Print(exportUsage)
+			} else {
+				fmt.Print(usage)
+			}
+			return
+		case arg == "export":
+			os.Exit(runExport(os.Args[2:], dist, docs))
+		// a flag is never a project (-psn_… is what old macOS adds when launching from Finder)
+		case strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "-psn_"):
+			fmt.Fprintf(os.Stderr, "kino: unknown flag %s\n\n%s", arg, usage)
+			os.Exit(2)
+		}
+	}
+	svc := app.New(nil, docs)
 	desktop.Main(svc, desktop.Options{
 		ID:          "kino",
 		Name:        "Kino Studio",

@@ -2,7 +2,7 @@
 // results from the store; everything here runs outside React.
 import { collectNarration, compile, extractEmojis, extractImages, findTheme, KinoError, themeTokens, type ImageAsset, type ThemeTokens, type Movie, type NarrationRequest, type ProjectVoice } from '../kino.ts';
 import { createSourceSaver, saveFile, toast } from '@jespino/agentstudio';
-import { exportHtml, exportMp4, exportPdf, exportSheet } from '../export.ts';
+import { exportHtml, exportMp4, exportPdf, exportPng, exportSheet } from '../export.ts';
 import { customWidgets } from '../widgets.ts';
 import { Narration } from '../narration.ts';
 import { preloadEmoji, studioEmoji } from '../emoji.ts';
@@ -78,6 +78,12 @@ export async function loadUserThemes(): Promise<boolean> {
 
 let statusTimer = 0;
 
+/** `kino export` drives the engine without the studio: no .kino/status.json, no contact sheet. */
+let headless = false;
+export function setHeadless() {
+  headless = true;
+}
+
 // ---- keeping the playhead on its step across recompiles ---------------------
 
 /** Where the playhead is, by step rather than by absolute time (edits shift every later step). */
@@ -151,6 +157,7 @@ export function rebuild() {
     const message = errorText(e).replace(/^\d+:\d+: /, '');
     useStore.setState({ error: e instanceof KinoError && e.pos ? { message, line: e.pos.line, col: e.pos.col } : { message } });
   }
+  if (headless) return;
   window.clearTimeout(statusTimer);
   statusTimer = window.setTimeout(() => reportStatus(source), 300);
 }
@@ -329,79 +336,90 @@ function selfContained(): Movie {
 }
 
 
-const baseName = () => (st().project?.path.split(/[\\/]/).pop() ?? 'kino').replace(/\.kino$/, '');
+export const baseName = () => (st().project?.path.split(/[\\/]/).pop() ?? 'kino').replace(/\.kino$/, '');
+
+/** An export, ready to save: the file and its suggested name. */
+export interface Built {
+  blob: Blob;
+  name: string;
+  /** what to tell the user besides "exported" (a video that lost its narration) */
+  note?: string;
+}
+
+type Progress = (message: string) => void;
+
+/** The frame at `time` (ms) as an SVG. */
+export function buildFrame(time = st().time): Built {
+  return { blob: new Blob([selfContained().svgAt(time)], { type: 'image/svg+xml' }), name: `${baseName()}-${(time / 1000).toFixed(1)}s.svg` };
+}
+
+/** The frame at `time` (ms) as a PNG, `scale`× the video size. */
+export async function buildFramePng(time: number, scale = 1): Promise<Built> {
+  return { blob: await exportPng(selfContained(), time, scale), name: `${baseName()}-${(time / 1000).toFixed(1)}s.png` };
+}
+
+/** The slides as a PDF: a page per step and sub-step. */
+export async function buildSlides(progress: Progress, scale = st().settings?.settings.export.pdfScale || 2): Promise<Built> {
+  const blob = await exportPdf(selfContained(), baseName(), (done, total) => progress(done < total ? `Rendering page ${done + 1}/${total}…` : 'Saving…'), scale);
+  return { blob, name: `${baseName()}.pdf` };
+}
+
+/** The whole video as an MP4, with the narration unless `voice` is false or it can't be made. */
+export async function buildVideo(progress: Progress, { voice = true, bitrate = st().settings?.settings.export.videoBitrate || 8 } = {}): Promise<Built> {
+  const withVoice = voice && (await prepareAudio());
+  const movie = st().movie!;
+  progress('Mixing narration…');
+  const audio = withVoice ? await narration.mix(movie) : null;
+  const blob = await exportMp4(selfContained(), (done, total) => progress(`Rendering frame ${done}/${total}…`), audio, bitrate * 1_000_000);
+  const note = voice && !withVoice && movie.narration.length ? 'without narration (TTS unavailable)' : undefined;
+  return { blob, name: `${baseName()}.mp4`, note };
+}
+
+/** The slides as one self-contained HTML page (player, fonts, pictures and emoji inline). */
+export async function buildPage(): Promise<Built> {
+  const movie = st().movie!;
+  const { source } = st();
+  const emoji: Record<string, string> = {};
+  for (const e of extractEmojis(source)) {
+    const svg = studioEmoji(e);
+    if (svg) emoji[e] = svg;
+  }
+  const images: Record<string, ImageAsset> = {};
+  for (const src of extractImages(source)) {
+    const img = inlineImages(src);
+    if (img) images[src] = img;
+  }
+  const durations = Object.fromEntries(movie.narration.filter((c) => c.ready).map((c) => [c.request.id, c.duration]));
+  const blob = await exportHtml(selfContained(), { title: st().project?.name || baseName(), source, theme: themeOptions().theme, themes: usedThemes(source, themeOptions().theme, st().userThemes), voice: projectVoice(), narration: durations, emoji, images });
+  return { blob, name: `${baseName()}.html` };
+}
+
+/** Runs an export from the Export menu: progress in the status bar, then the save dialog. */
+async function exportWith(what: string, build: (progress: Progress) => Promise<Built>) {
+  if (!st().movie) return;
+  play(false);
+  try {
+    const out = await build((m) => st().setProgress(m));
+    st().setProgress('Saving…');
+    const saved = await saveFile(out.blob, out.name);
+    st().setProgress(null);
+    if (saved) toast(`${what} exported${out.note ? ` ${out.note}` : ''}.`);
+  } catch (e) {
+    st().setProgress(null);
+    toast(`${what} export failed: ${errorText(e)}`);
+  }
+}
 
 export async function exportFrame() {
-  const { movie, time } = st();
-  if (!movie) return;
+  if (!st().movie) return;
   try {
-    await saveFile(new Blob([selfContained().svgAt(time)], { type: 'image/svg+xml' }), `${baseName()}-${(time / 1000).toFixed(1)}s.svg`);
+    const out = buildFrame();
+    await saveFile(out.blob, out.name);
   } catch (e) {
     toast(`Could not save the frame: ${errorText(e)}`);
   }
 }
 
-/** The slides as a PDF: a page per step and sub-step. */
-export async function exportSlides() {
-  if (!st().movie) return;
-  play(false);
-  try {
-    const scale = st().settings?.settings.export.pdfScale || 2;
-    const blob = await exportPdf(selfContained(), baseName(), (done, total) => st().setProgress(done < total ? `Rendering page ${done + 1}/${total}…` : 'Saving…'), scale);
-    const saved = await saveFile(blob, `${baseName()}.pdf`);
-    st().setProgress(null);
-    if (saved) toast('PDF exported.');
-  } catch (e) {
-    st().setProgress(null);
-    toast(`PDF export failed: ${errorText(e)}`);
-  }
-}
-
-export async function exportVideo() {
-  if (!st().movie) return;
-  play(false);
-  try {
-    const withVoice = await prepareAudio();
-    const movie = st().movie!;
-    st().setProgress('Mixing narration…');
-    const audio = withVoice ? await narration.mix(movie) : null;
-    const bitrate = (st().settings?.settings.export.videoBitrate || 8) * 1_000_000;
-    const blob = await exportMp4(selfContained(), (done, total) => st().setProgress(`Rendering frame ${done}/${total}…`), audio, bitrate);
-    st().setProgress('Saving…');
-    const saved = await saveFile(blob, `${baseName()}.mp4`);
-    st().setProgress(null);
-    if (saved) toast(withVoice || !movie.narration.length ? 'Video exported.' : 'Video exported without narration (TTS unavailable).');
-  } catch (e) {
-    st().setProgress(null);
-    toast(`Export failed: ${errorText(e)}`);
-  }
-}
-
-/** The slides as one self-contained HTML page (player, fonts, pictures and emoji inline). */
-export async function exportPage() {
-  const movie = st().movie;
-  if (!movie) return;
-  play(false);
-  try {
-    st().setProgress('Saving…');
-    const { source } = st();
-    const emoji: Record<string, string> = {};
-    for (const e of extractEmojis(source)) {
-      const svg = studioEmoji(e);
-      if (svg) emoji[e] = svg;
-    }
-    const images: Record<string, ImageAsset> = {};
-    for (const src of extractImages(source)) {
-      const img = inlineImages(src);
-      if (img) images[src] = img;
-    }
-    const durations = Object.fromEntries(movie.narration.filter((c) => c.ready).map((c) => [c.request.id, c.duration]));
-    const blob = await exportHtml(selfContained(), { title: st().project?.name || baseName(), source, theme: themeOptions().theme, themes: usedThemes(source, themeOptions().theme, st().userThemes), voice: projectVoice(), narration: durations, emoji, images });
-    const saved = await saveFile(blob, `${baseName()}.html`);
-    st().setProgress(null);
-    if (saved) toast('HTML exported.');
-  } catch (e) {
-    st().setProgress(null);
-    toast(`HTML export failed: ${errorText(e)}`);
-  }
-}
+export const exportSlides = () => exportWith('PDF', buildSlides);
+export const exportVideo = () => exportWith('Video', (progress) => buildVideo(progress));
+export const exportPage = () => exportWith('HTML', () => buildPage());

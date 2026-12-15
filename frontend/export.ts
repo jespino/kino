@@ -73,6 +73,17 @@ export async function exportPdf(movie: Movie, title: string, onProgress: (done: 
   return new Blob([pdf as BlobPart], { type: 'application/pdf' });
 }
 
+/** The frame at `time` (ms) as a PNG, rendered at `scale`× the video size. */
+export async function exportPng(movie: Movie, time: number, scale = 1): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(movie.video.width * scale);
+  canvas.height = Math.round(movie.video.height * scale);
+  await drawSvg(canvas.getContext('2d')!, movie.svgAt(time, await themeFonts(movie)));
+  const png = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/png'));
+  if (!png) throw new Error('could not encode the frame');
+  return png;
+}
+
 /** Render every frame deterministically and encode to MP4 with WebCodecs (+ the mixed narration, if any). */
 export async function exportMp4(movie: Movie, onProgress: (done: number, total: number) => void, audio: AudioBuffer | null = null, bitrate = 8_000_000): Promise<Blob> {
   if (typeof VideoEncoder === 'undefined') throw new Error('WebCodecs is not available in this browser');

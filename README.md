@@ -192,11 +192,19 @@ From the studio's **Export** menu:
   [Turning slides into a video](#turning-slides-into-a-video)).
 - **Current frame (SVG):** the picture you're looking at.
 
-From the command line (after `npm install`):
+From the command line, `kino export` makes the same files as the Export menu
+(it renders them in a hidden window, so it needs a desktop session, or
+`xvfb-run` on a server):
 
 ```sh
-npm run render -- talk.kino -o out/talk.pdf
+kino export talk.kino                         # talk.pdf
+kino export talk.kino -o out/talk.html        # the format comes from the extension
+kino export talk.kino -f mp4 --no-voice       # a video without the narration
+kino export talk.kino -o cover.png --at 2s    # one frame (also .svg)
+kino export talk.kino --theme sketch          # another theme
 ```
+
+`kino export --help` lists every option (`--scale`, `--bitrate`, …).
 
 ## Kino Studio
 
@@ -344,7 +352,9 @@ one in the studio under **Settings → This project**, and enter API keys under
 
 ## Command line
 
-Run `npm install` once. Then:
+`kino export` (see [Sharing your slides](#sharing-your-slides)) works with the
+installed app. From the repo, after `npm install`, there are also these, which
+need no display:
 
 | Command | What it does |
 |---|---|

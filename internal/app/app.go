@@ -124,6 +124,10 @@ func (a *App) current() (*Project, error) { return a.Current() }
 // <config>/kino/recent.json).
 var recentFile = func() string { return "" }
 
+// UseRecentFile keeps the recent list in file instead (call before New):
+// `kino export` opens projects without adding them to the studio's list.
+func UseRecentFile(file string) { recentFile = func() string { return file } }
+
 // projectSettings returns the kino.json of a project.
 func projectSettings(p *Project) ProjectSettings {
 	ps, _ := p.Settings.(ProjectSettings)
