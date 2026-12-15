@@ -2,7 +2,8 @@
 // results from the store; everything here runs outside React.
 import { collectNarration, compile, extractEmojis, extractImages, findTheme, KinoError, themeTokens, type ImageAsset, type ThemeTokens, type Movie, type NarrationRequest, type ProjectVoice } from '../kino.ts';
 import { createSourceSaver, saveFile, toast } from '@jespino/agentstudio';
-import { exportHtml, exportMp4, exportPdf, exportPng, exportSheet } from '../export.ts';
+import { exportHtml, exportHtmlZip, exportMp4, exportPdf, exportPng, exportSheet } from '../export.ts';
+import type { PlayerData } from '../player/main.ts';
 import { customWidgets } from '../widgets.ts';
 import { Narration } from '../narration.ts';
 import { preloadEmoji, studioEmoji } from '../emoji.ts';
@@ -375,8 +376,8 @@ export async function buildVideo(progress: Progress, { voice = true, bitrate = s
   return { blob, name: `${baseName()}.mp4`, note };
 }
 
-/** The slides as one self-contained HTML page (player, fonts, pictures and emoji inline). */
-export async function buildPage(): Promise<Built> {
+/** What a presentation page needs besides the player: the script, its themes, emoji and pictures. */
+function pageData(): PlayerData {
   const movie = st().movie!;
   const { source } = st();
   const emoji: Record<string, string> = {};
@@ -390,8 +391,17 @@ export async function buildPage(): Promise<Built> {
     if (img) images[src] = img;
   }
   const durations = Object.fromEntries(movie.narration.filter((c) => c.ready).map((c) => [c.request.id, c.duration]));
-  const blob = await exportHtml(selfContained(), { title: st().project?.name || baseName(), source, theme: themeOptions().theme, themes: usedThemes(source, themeOptions().theme, st().userThemes), voice: projectVoice(), narration: durations, emoji, images });
-  return { blob, name: `${baseName()}.html` };
+  return { title: st().project?.name || baseName(), source, theme: themeOptions().theme, themes: usedThemes(source, themeOptions().theme, st().userThemes), voice: projectVoice(), narration: durations, emoji, images };
+}
+
+/** The slides as one self-contained HTML page (player, fonts, pictures and emoji inline). */
+export async function buildPage(): Promise<Built> {
+  return { blob: await exportHtml(selfContained(), pageData()), name: `${baseName()}.html` };
+}
+
+/** The slides as a zipped folder: index.html with the player, deck, fonts and pictures in their own files. */
+export async function buildPageZip(): Promise<Built> {
+  return { blob: await exportHtmlZip(selfContained(), pageData(), baseName()), name: `${baseName()}.zip` };
 }
 
 /** Runs an export from the Export menu: progress in the status bar, then the save dialog. */
@@ -423,3 +433,4 @@ export async function exportFrame() {
 export const exportSlides = () => exportWith('PDF', buildSlides);
 export const exportVideo = () => exportWith('Video', (progress) => buildVideo(progress));
 export const exportPage = () => exportWith('HTML', () => buildPage());
+export const exportPageZip = () => exportWith('HTML zip', () => buildPageZip());

@@ -89,3 +89,26 @@ export async function embeddedFontStyle(fontFamilies: string[]): Promise<string>
   const used = FONTS.filter((f) => wanted.includes(f.family));
   return `<style>${(await Promise.all(used.map(fontFaceRule))).join('')}</style>`;
 }
+
+/** A font file for an export that ships its fonts as files (the zipped presentation). */
+export interface FontFile {
+  /** file name: Family-weight.ttf */
+  name: string;
+  data: Uint8Array;
+  /** the @font-face rule, with the file at `${dir}/${name}` */
+  rule: (dir: string) => string;
+}
+
+/** The font files the families in `fontFamilies` need (the theme's font lists). */
+export async function fontFiles(fontFamilies: string[]): Promise<FontFile[]> {
+  const wanted = fontFamilies.join(',');
+  return Promise.all(
+    FONTS.filter((f) => wanted.includes(f.family)).map(async (f) => {
+      const otf = f.url.includes('.otf');
+      const name = `${f.family.replace(/\s+/g, '')}-${f.weight}.${otf ? 'otf' : 'ttf'}`;
+      const data = new Uint8Array(await (await fetch(f.url)).arrayBuffer());
+      const rule = (dir: string) => `@font-face{font-family:'${f.family}';font-weight:${f.weight};src:url('${dir}/${name}') format('${otf ? 'opentype' : 'truetype'}')}`;
+      return { name, data, rule };
+    }),
+  );
+}

@@ -7,7 +7,14 @@ import { compile, type ImageAsset, type ThemeTokens, type Movie, type NarrationA
 import { customWidgets } from '../widgets.ts';
 import { Deck, SpeakerView } from '../present.ts';
 
-/** What exportHtml embeds as JSON next to the player. */
+declare global {
+  interface Window {
+    /** the deck of a zipped presentation (kino/deck.js) */
+    KINO_DECK?: PlayerData;
+  }
+}
+
+/** What exportHtml embeds as JSON next to the player (exportHtmlZip: kino/deck.js). */
 export interface PlayerData {
   title: string;
   source: string;
@@ -42,7 +49,12 @@ function el(cls: string, parent: HTMLElement, text = ''): HTMLDivElement {
 }
 
 function start() {
-  const data = JSON.parse(document.getElementById('kino-data')!.textContent!) as PlayerData;
+  const embedded = document.getElementById('kino-data');
+  const data = window.KINO_DECK ?? (embedded ? (JSON.parse(embedded.textContent!) as PlayerData) : null);
+  if (!data) {
+    el('kp-error', document.body, 'Could not load the presentation: its deck (kino/deck.js) is missing.');
+    return;
+  }
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.append(style);
@@ -84,8 +96,14 @@ function start() {
     const win = window.open('', 'kino-speaker', 'width=1100,height=720');
     if (!win) return;
     win.document.body.innerHTML = '';
-    // the slides need the embedded fonts there too
+    // the slides need the fonts there too: embedded, or kino/fonts.css (by its full URL, the popup is about:blank)
     for (const st of document.head.querySelectorAll('style')) if (st.textContent?.includes('@font-face')) win.document.head.append(win.document.importNode(st, true));
+    for (const link of document.head.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')) {
+      const copy = win.document.createElement('link');
+      copy.rel = 'stylesheet';
+      copy.href = link.href;
+      win.document.head.append(copy);
+    }
     const view = new SpeakerView(win.document.body, (c) => deck.command(c));
     speaker = { win, view };
     view.show(deck.speaker());

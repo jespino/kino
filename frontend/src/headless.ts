@@ -5,7 +5,7 @@
 //	POST /__kino/cli/progress   text: a progress line
 //	POST /__kino/cli/done       {ok, path?, note?, error?}
 //
-// The query string holds the job: format (pdf, html, mp4, svg, png), theme,
+// The query string holds the job: format (pdf, html, zip, mp4, svg, png), theme,
 // at (ms, svg/png), scale (pdf/png), bitrate (Mbit/s, mp4), voice=0 (mp4
 // without narration).
 import { collectNarration, findTheme, themeNames, KinoError } from '../kino.ts';
@@ -14,7 +14,7 @@ import { loadFonts } from '../fonts.ts';
 import { preloadEmoji } from '../emoji.ts';
 import { preloadImages } from '../images.ts';
 import { api, errorText } from './api.ts';
-import { buildFrame, buildFramePng, buildPage, buildSlides, buildVideo, loadUserThemes, narration, projectVoice, rebuild, setHeadless, type Built } from './engine.ts';
+import { buildFrame, buildFramePng, buildPage, buildPageZip, buildSlides, buildVideo, loadUserThemes, narration, projectVoice, rebuild, setHeadless, type Built } from './engine.ts';
 import { useStore } from './store.ts';
 
 const st = useStore.getState;
@@ -81,6 +81,9 @@ async function run(q: URLSearchParams): Promise<{ path: string; note?: string }>
         break;
       case 'html':
         out = await buildPage();
+        break;
+      case 'zip':
+        out = await buildPageZip();
         break;
       case 'mp4':
         out = await buildVideo(progress, { voice: q.get('voice') !== '0', bitrate: number(q, 'bitrate') });

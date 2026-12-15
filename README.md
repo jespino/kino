@@ -186,6 +186,10 @@ From the studio's **Export** menu:
   browser, even offline. It works like Present mode: click or Space for the
   next step, `f` for fullscreen, `s` for the speaker view, links work, and
   `#slide=3` at the end of the URL opens slide 3.
+- **Presentation (HTML, zip):** the same presentation as a folder of separate
+  files, zipped: a small `index.html`, the player, the deck, the fonts and
+  the pictures (at the paths the script uses). Unzip it and open
+  `index.html`, or put the folder on a web server.
 - **Slides (PDF):** one page per step and per `then`, exactly as they look when
   presenting.
 - **Video (MP4):** the whole deck as a video, with narration if it has any (see
@@ -199,6 +203,7 @@ From the command line, `kino export` makes the same files as the Export menu
 ```sh
 kino export talk.kino                         # talk.pdf
 kino export talk.kino -o out/talk.html        # the format comes from the extension
+kino export talk.kino -f zip                  # talk.zip: the presentation as separate files
 kino export talk.kino -f mp4 --no-voice       # a video without the narration
 kino export talk.kino -o cover.png --at 2s    # one frame (also .svg)
 kino export talk.kino --theme sketch          # another theme

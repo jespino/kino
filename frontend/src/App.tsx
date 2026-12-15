@@ -4,7 +4,7 @@ import { onWorkspace, ProjectPicker, revealLine, SourceButton, StudioLayout, Ter
 import { themeNames } from '../kino.ts';
 import { loadFonts } from '../fonts.ts';
 import { api, errorText, type Project } from './api.ts';
-import { exportFrame, exportPage, exportSlides, exportVideo, jump, loadUserThemes, play, rebuild, replaceSource } from './engine.ts';
+import { exportFrame, exportPage, exportPageZip, exportSlides, exportVideo, jump, loadUserThemes, play, rebuild, replaceSource } from './engine.ts';
 import { Preview } from './preview/Preview.tsx';
 import { openSpeakerView, present, Slides } from './preview/Slides.tsx';
 import { ProjectMenu } from './project/ProjectMenu.tsx';
@@ -139,6 +139,7 @@ function Toolbar() {
 const EXPORTS = [
   { label: 'Video (MP4)', hint: 'Render the whole video, with narration', run: exportVideo, long: true },
   { label: 'Presentation (HTML)', hint: 'The slides as one self-contained file that presents in any browser', run: exportPage, long: true },
+  { label: 'Presentation (HTML, zip)', hint: 'The same presentation as separate files (page, player, fonts, pictures) in a zip', run: exportPageZip, long: true },
   { label: 'Slides (PDF)', hint: 'A page per step and sub-step', run: exportSlides, long: true },
   { label: 'Current frame (SVG)', hint: 'The frame at the playhead', run: exportFrame, long: false },
 ];

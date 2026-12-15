@@ -5,7 +5,7 @@
 //
 //	kino [project.kino | project folder]     desktop app
 //	kino serve [-addr host:port] [project]   the same UI in a browser (development, tests)
-//	kino export [flags] <project>             export to PDF, HTML, MP4, SVG or PNG (see export.go)
+//	kino export [flags] <project>             export to PDF, HTML (one file or a zip), MP4, SVG or PNG (see export.go)
 package main
 
 import (
@@ -38,7 +38,7 @@ const usage = `Kino Studio: technical slides written as text, where every change
 Usage:
   kino [deck.kino | project folder]       open the studio (with that deck)
   kino serve [-addr host:port] [project]  the studio in a browser
-  kino export [flags] <deck>              export to PDF, HTML, MP4, SVG or PNG
+  kino export [flags] <deck>              export to PDF, HTML (one file or a zip), MP4, SVG or PNG
   kino help [export]                      this help, or the export flags
 
 Run "kino serve -h" or "kino export --help" for their flags.

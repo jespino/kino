@@ -14,6 +14,8 @@ func TestParseExportArgs(t *testing.T) {
 	}{
 		{args: []string{"talk.kino"}, out: "talk.pdf", format: "pdf", query: "format=pdf"},
 		{args: []string{"talk.kino", "-o", "x/slides.html"}, out: "x/slides.html", format: "html", query: "format=html"},
+		{args: []string{"talk.kino", "-f", "zip"}, out: "talk.zip", format: "zip", query: "format=zip"},
+		{args: []string{"talk.kino", "-o", "deck.zip"}, out: "deck.zip", format: "zip", query: "format=zip"},
 		{args: []string{"-f", "mp4", "talk.kino", "--no-voice", "--bitrate", "4"}, out: "talk.mp4", format: "mp4", query: "bitrate=4&format=mp4&voice=0"},
 		{args: []string{"talk.kino", "-o", "cover", "--format", "png", "--at", "1500ms", "--scale", "2"}, out: "cover.png", format: "png", query: "at=1500&format=png&scale=2"},
 		{args: []string{"talk.kino", "-o", "f.svg", "--at", "3.5s", "--theme", "sketch"}, out: "f.svg", format: "svg", query: "at=3500&format=svg&theme=sketch"},

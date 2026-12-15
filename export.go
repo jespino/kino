@@ -38,13 +38,15 @@ Exports a deck like the studio's Export menu does.
 Formats (picked by --format, else by the extension of -o, else pdf):
   pdf    the slides, a page per step and sub-step
   html   one self-contained file that presents in any browser
+  zip    the same presentation as separate files in a zip: index.html,
+         the player, the deck, the fonts and the pictures
   mp4    the whole video, with narration
   svg    one frame (--at)
   png    one frame (--at)
 
 Flags:
   -o, --output FILE   where to write (default: <deck name>.<format> here)
-  -f, --format NAME   pdf, html, mp4, svg or png
+  -f, --format NAME   pdf, html, zip, mp4, svg or png
       --theme NAME    use this theme instead of the deck's
       --at TIME       the frame for svg and png: 3.5s, 1500ms or 3.5 (seconds); default 0
       --scale N       pdf: page size × the video size (default from the settings, 2);
@@ -56,11 +58,12 @@ Flags:
 Examples:
   kino export talk.kino                      # talk.pdf
   kino export talk.kino -o out/talk.html
+  kino export talk.kino -f zip               # talk.zip
   kino export talk.kino -f mp4 --no-voice
   kino export talk.kino -o cover.png --at 2s --scale 2
 `
 
-var exportFormats = []string{"pdf", "html", "mp4", "svg", "png"}
+var exportFormats = []string{"pdf", "html", "zip", "mp4", "svg", "png"}
 
 type exportJob struct {
 	deck, out, format, theme string

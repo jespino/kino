@@ -1,14 +1,20 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { contactSheetSvg, sheetLayout, type Movie } from '../src/index.ts';
 import { buildPdf, type PdfPage } from '../src/pdf.ts';
-import { embeddedFontStyle } from './fonts.ts';
+import { embeddedFontStyle, fontFiles } from './fonts.ts';
+import { zip, type ZipEntry } from './zip.ts';
 import type { PlayerData } from './player/main.ts';
 import playerScript from 'virtual:kino-player';
 
+/** The font lists of the movie's theme. */
+function themeFamilies(movie: Movie): string[] {
+  const th = movie.video.theme;
+  return [th.fontSans, th.fontMono, th.fontCaption, th.fontTitle, th.fontCode].filter(Boolean);
+}
+
 /** `<style>` embedding every font the movie's theme uses (an SVG drawn into a canvas can't see page fonts). */
 function themeFonts(movie: Movie): Promise<string> {
-  const th = movie.video.theme;
-  return embeddedFontStyle([th.fontSans, th.fontMono, th.fontCaption, th.fontTitle, th.fontCode].filter(Boolean));
+  return embeddedFontStyle(themeFamilies(movie));
 }
 
 /** Draw an SVG document onto the whole canvas. */
@@ -183,4 +189,98 @@ ${await themeFonts(movie)}
 </html>
 `;
   return new Blob([html], { type: 'text/html' });
+}
+
+/** data: URI → bytes (the pictures the studio loaded). */
+function dataBytes(uri: string): { data: Uint8Array; mime: string } | null {
+  const m = /^data:([^;,]+)(;base64)?,(.*)$/s.exec(uri);
+  if (!m) return null;
+  if (!m[2]) return { data: new TextEncoder().encode(decodeURIComponent(m[3])), mime: m[1] };
+  const bin = atob(m[3]);
+  const data = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
+  return { data, mime: m[1] };
+}
+
+const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/avif': 'avif', 'image/bmp': 'bmp' };
+
+/**
+ * Where a picture goes in the zip: a project file keeps its path (the page
+ * sits where the script was), a web picture goes to assets/web/.
+ */
+function picturePath(src: string, mime: string, taken: Set<string>): string {
+  let path: string;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(src)) {
+    const base = (src.split(/[?#]/)[0].split('/').pop() || 'picture').replace(/[^\w.-]+/g, '_');
+    path = `assets/web/${/\.\w+$/.test(base) ? base : `${base}.${EXT[mime] ?? 'img'}`}`;
+  } else {
+    const parts = src.replace(/\\/g, '/').split('/').filter((p) => p && p !== '.' && p !== '..');
+    path = parts.join('/') || `picture.${EXT[mime] ?? 'img'}`;
+    // the page's own files win
+    if (path === 'index.html' || path.startsWith('kino/')) path = `assets/${path}`;
+  }
+  // two sources, one name (a.png?x=1, a.png?x=2)
+  for (let n = 2, base = path; taken.has(path); n++) path = base.replace(/(\.\w+)?$/, `-${n}$1`);
+  taken.add(path);
+  return path;
+}
+
+/**
+ * The slides as a folder of files, zipped: a small index.html, the player,
+ * the deck (script, themes, emoji), the theme's fonts and the pictures, each
+ * in its own file. It presents like the single-file page, from a web server
+ * or opened straight from disk (the deck is a script, not JSON: browsers
+ * don't fetch() local files).
+ *
+ *   <name>/index.html
+ *   <name>/kino/player.js
+ *   <name>/kino/deck.js
+ *   <name>/kino/fonts.css, kino/fonts/*.ttf
+ *   <name>/assets/…                  the pictures, at the paths the script uses
+ */
+export async function exportHtmlZip(movie: Movie, data: PlayerData, name: string): Promise<Blob> {
+  const dir = name.replace(/[\\/:*?"<>|]+/g, '_') || 'presentation';
+  const files: ZipEntry[] = [];
+  const add = (path: string, d: ZipEntry['data']) => files.push({ path: `${dir}/${path}`, data: d });
+
+  const taken = new Set<string>();
+  const images: PlayerData['images'] = {};
+  for (const [src, img] of Object.entries(data.images)) {
+    const bytes = dataBytes(img.uri);
+    if (!bytes) {
+      images[src] = img;
+      continue;
+    }
+    const path = picturePath(src, bytes.mime, taken);
+    add(path, bytes.data);
+    images[src] = { ...img, uri: path.split('/').map(encodeURIComponent).join('/') };
+  }
+
+  const fonts = await fontFiles(themeFamilies(movie));
+  for (const f of fonts) add(`kino/fonts/${f.name}`, f.data);
+  add('kino/fonts.css', fonts.map((f) => f.rule('fonts')).join('\n') + '\n');
+
+  add('kino/deck.js', `window.KINO_DECK = ${JSON.stringify({ ...data, images }, null, 1)};\n`);
+  add('kino/player.js', playerScript);
+  add(
+    'index.html',
+    `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="kino">
+<title>${escapeHtml(data.title)}</title>
+<link rel="stylesheet" href="kino/fonts.css">
+</head>
+<body>
+<script src="kino/deck.js"></script>
+<script src="kino/player.js"></script>
+</body>
+</html>
+`,
+  );
+  // index.html first, so it's what a listing of the archive shows on top
+  files.unshift(files.pop()!);
+  return zip(files);
 }
